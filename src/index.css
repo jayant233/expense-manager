@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+:root {
+  --coral: #f25c54;
+  --coral-soft: #fff4f2;
+  --blue: #2f80ed;
+  --expense: #e8563a;
+  --surface: #ffffff;
+  --bg-page: #eceff3;
+  --bg-subtle: #f5f6f8;
+  --border: #ebecef;
+  --text-primary: #1e2022;
+  --text-secondary: #7b828a;
+  --text-muted: #9aa1a9;
+  --day-pill-bg: #889098;
+  --today-badge: #2e344d;
+  --week-highlight: #fff4f2;
+  --sheet-backdrop: rgba(15, 20, 30, 0.38);
+}
+
+.dark {
+  --coral: #ff6e66;
+  --coral-soft: #2e2020;
+  --blue: #5aa0ff;
+  --expense: #ff7a5c;
+  --surface: #171a21;
+  --bg-page: #0c0e12;
+  --bg-subtle: #1f242e;
+  --border: #2a303c;
+  --text-primary: #f1f3f5;
+  --text-secondary: #9ba3ae;
+  --text-muted: #6f7785;
+  --day-pill-bg: #4b5463;
+  --today-badge: #4e628f;
+  --week-highlight: #2a1f20;
+  --sheet-backdrop: rgba(0, 0, 0, 0.62);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-page);
+  color: var(--text-primary);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  overscroll-behavior-y: none;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Smooth subtle scrollbars */
+.app-scroll::-webkit-scrollbar {
+  width: 3px;
+  height: 3px;
+}
+.app-scroll::-webkit-scrollbar-thumb {
+  background: rgba(120, 130, 145, 0.28);
+  border-radius: 999px;
+}
+.app-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+@keyframes sheetSlideUp {
+  from {
+    transform: translateY(100%);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes toastPop {
+  0% {
+    transform: translate(-50%, 16px) scale(0.95);
+    opacity: 0;
+  }
+  100% {
+    transform: translate(-50%, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetSlideUp 0.24s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.animate-fade-in {
+  animation: fadeIn 0.18s ease-out forwards;
+}
+
+.animate-toast {
+  animation: toastPop 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@media (min-width: 640px) {
+  .phone-shell {
+    box-shadow: 0 24px 64px rgba(15, 23, 42, 0.14), 0 4px 16px rgba(15, 23, 42, 0.06);
+  }
+}
