@@ -87,8 +87,8 @@ export function DailyView({
                 const acc = accMap.get(tx.accountId);
                 const toAcc = tx.toAccountId ? accMap.get(tx.toAccountId) : undefined;
                 const isTransfer = tx.type === 'transfer';
-                const label = isTransfer ? 'Transfer' : (cat?.name ?? 'Other');
-                const emoji = isTransfer ? '' : (cat?.emoji ?? '');
+                const label = isTransfer ? (cat?.name ?? 'Transfer') : (cat?.name ?? 'Other');
+                const emoji = cat?.emoji ?? '';
                 const accountText = isTransfer
                   ? `${acc?.name ?? ''} → ${toAcc?.name ?? ''}`
                   : (acc?.name ?? '');
@@ -101,11 +101,11 @@ export function DailyView({
                     className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-[var(--bg-subtle)]/60 active:bg-[var(--bg-subtle)] transition-colors cursor-pointer"
                   >
                     {/* Category Column */}
-                    <div className="w-[104px] shrink-0 flex items-center gap-1.5 min-w-0">
-                      {isTransfer ? (
-                        <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
-                      ) : emoji ? (
+                    <div className="w-[108px] shrink-0 flex items-center gap-1.5 min-w-0">
+                      {emoji ? (
                         <span className="text-[15px] leading-none shrink-0">{emoji}</span>
+                      ) : isTransfer ? (
+                        <ArrowRightLeft className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" />
                       ) : null}
                       <span className="text-[13px] text-[var(--text-secondary)] truncate">{label}</span>
                     </div>

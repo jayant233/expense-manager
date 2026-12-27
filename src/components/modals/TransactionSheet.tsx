@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Calculator, Delete, Star, Trash2 } from 'lucide-react';
+import { Calculator, Delete, PencilLine, Plus, Star, Trash2, X } from 'lucide-react';
 import type { Transaction, TransactionType } from '../../types/finance';
 import { useFinance } from '../../store/FinanceContext';
+import { CATEGORY_COLOR_SWATCHES } from '../../data/seedData';
 import { evaluateMathExpression } from '../../utils/calc';
 import { getCurrentTimeLocal, getTodayLocal } from '../../utils/format';
 import { BottomSheet } from '../layout/BottomSheet';
@@ -14,6 +15,8 @@ interface TransactionSheetProps {
   defaultAccountId?: string;
   onClose: () => void;
   onSaved: (message: string) => void;
+  onOpenCategoryManager: (type: TransactionType) => void;
+  onQuickAddAccount: () => void;
 }
 
 const KEYPAD = [
@@ -31,8 +34,10 @@ export function TransactionSheet({
   defaultAccountId,
   onClose,
   onSaved,
+  onOpenCategoryManager,
+  onQuickAddAccount,
 }: TransactionSheetProps) {
-  const { state, addTransaction, updateTransaction, deleteTransaction } = useFinance();
+  const { state, addTransaction, updateTransaction, deleteTransaction, addCategory } = useFinance();
   const [type, setType] = useState<TransactionType>('expense');
   const [amountInput, setAmountInput] = useState('');
   const [date, setDate] = useState(getTodayLocal());
@@ -43,12 +48,19 @@ export function TransactionSheet({
   const [note, setNote] = useState('');
   const [starred, setStarred] = useState(false);
   const [calcOpen, setCalcOpen] = useState(false);
+  const [quickCatOpen, setQuickCatOpen] = useState(false);
+  const [quickCatName, setQuickCatName] = useState('');
+  const [quickCatEmoji, setQuickCatEmoji] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
     if (!open) return;
     setError('');
     setCalcOpen(false);
+    setQuickCatOpen(false);
+    setQuickCatName('');
+    setQuickCatEmoji('');
+
     if (editingTransaction) {
       setType(editingTransaction.type);
       setAmountInput(String(editingTransaction.amount));
@@ -62,10 +74,11 @@ export function TransactionSheet({
     } else {
       setType(defaultType);
       setAmountInput('');
+      // Always default to live today's date & current time unless a specific date was passed
       setDate(defaultDate || getTodayLocal());
       setTime(getCurrentTimeLocal());
-      const firstCat = state.categories.find((c) => c.type === (defaultType === 'income' ? 'income' : 'expense'));
-      setCategoryId(firstCat?.id ?? '');
+      const firstCat = state.categories.find((c) => c.type === defaultType);
+      setCategoryId(defaultType === 'transfer' ? (firstCat?.id ?? '') : (firstCat?.id ?? ''));
       const firstAcc = defaultAccountId || state.accounts[0]?.id || '';
       setAccountId(firstAcc);
       const secondAcc = state.accounts.find((a) => a.id !== firstAcc)?.id ?? '';
@@ -73,19 +86,50 @@ export function TransactionSheet({
       setNote('');
       setStarred(false);
     }
-  }, [open, editingTransaction, defaultDate, defaultType, defaultAccountId, state.categories, state.accounts]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, editingTransaction, defaultDate, defaultType, defaultAccountId]);
 
-  const filteredCategories = state.categories.filter((c) =>
-    type === 'income' ? c.type === 'income' : c.type === 'expense'
-  );
+  // Keep selected account valid if user adds a new account while sheet is open
+  useEffect(() => {
+    if (!open) return;
+    if (!state.accounts.some((a) => a.id === accountId) && state.accounts[0]) {
+      setAccountId(state.accounts[0].id);
+    }
+    if (type === 'transfer' && (!toAccountId || toAccountId === accountId)) {
+      const other = state.accounts.find((a) => a.id !== accountId);
+      if (other) setToAccountId(other.id);
+    }
+  }, [open, state.accounts, accountId, toAccountId, type]);
+
+  const filteredCategories = state.categories.filter((c) => c.type === type);
 
   const switchType = (next: TransactionType) => {
     setType(next);
-    if (next !== 'transfer') {
-      const cat = state.categories.find((c) => c.type === next);
-      setCategoryId(cat?.id ?? '');
+    setQuickCatOpen(false);
+    const cat = state.categories.find((c) => c.type === next);
+    setCategoryId(cat?.id ?? '');
+    if (next === 'transfer' && (!toAccountId || toAccountId === accountId)) {
+      const other = state.accounts.find((a) => a.id !== accountId);
+      setToAccountId(other?.id ?? '');
     }
     setError('');
+  };
+
+  const handleQuickAddCategory = () => {
+    const trimmed = quickCatName.trim();
+    if (!trimmed) return;
+    const colorIdx = filteredCategories.length % CATEGORY_COLOR_SWATCHES.length;
+    const created = addCategory({
+      name: trimmed,
+      emoji: quickCatEmoji.trim(),
+      type,
+      color: type === 'transfer' ? '#2F80ED' : CATEGORY_COLOR_SWATCHES[colorIdx],
+    });
+    setCategoryId(created.id);
+    setQuickCatName('');
+    setQuickCatEmoji('');
+    setQuickCatOpen(false);
+    onSaved(`Added "${trimmed}" category`);
   };
 
   const handleKeyPress = (key: string) => {
@@ -125,7 +169,8 @@ export function TransactionSheet({
       amount: evaluated,
       date,
       time,
-      categoryId: type === 'transfer' ? undefined : categoryId || filteredCategories[0]?.id,
+      categoryId:
+        type === 'transfer' ? (categoryId || undefined) : (categoryId || filteredCategories[0]?.id),
       accountId,
       toAccountId: type === 'transfer' ? toAccountId : undefined,
       note: note.trim(),
@@ -144,6 +189,7 @@ export function TransactionSheet({
       setAmountInput('');
       setNote('');
       setStarred(false);
+      setTime(getCurrentTimeLocal());
       setError('');
       onSaved('Saved! Add another');
     } else {
@@ -204,7 +250,7 @@ export function TransactionSheet({
         <div className="space-y-2">
           <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--bg-subtle)] focus-within:border-[var(--coral)]">
             <span className="text-[20px] font-semibold" style={{ color: accentColor }}>
-              {state.settings.currencySymbol}
+              ₹
             </span>
             <input
               type="text"
@@ -289,9 +335,19 @@ export function TransactionSheet({
 
         {/* Account Selector(s) */}
         <div>
-          <label className="block text-[11.5px] font-semibold text-[var(--text-secondary)] mb-1.5">
-            {type === 'transfer' ? 'From Account' : 'Account'}
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+              {type === 'transfer' ? 'From Account' : 'Account'}
+            </label>
+            <button
+              type="button"
+              onClick={onQuickAddAccount}
+              className="flex items-center gap-0.5 text-[11.5px] font-semibold text-[var(--coral)] hover:underline cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              Add Account
+            </button>
+          </div>
           <div className="flex flex-wrap gap-2">
             {state.accounts.map((acc) => {
               const active = accountId === acc.id;
@@ -340,34 +396,97 @@ export function TransactionSheet({
           </div>
         )}
 
-        {/* Category Grid (Income / Expense) */}
-        {type !== 'transfer' && (
-          <div>
-            <label className="block text-[11.5px] font-semibold text-[var(--text-secondary)] mb-1.5">
-              Category
+        {/* Customizable Category Grid (Income, Expense, AND Transfer) */}
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label className="text-[11.5px] font-semibold text-[var(--text-secondary)]">
+              {type === 'transfer' ? 'Category (Optional)' : 'Category'}
             </label>
-            <div className="grid grid-cols-3 gap-1.5">
-              {filteredCategories.map((cat) => {
-                const active = categoryId === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setCategoryId(cat.id)}
-                    className={`flex items-center justify-center gap-1 px-1.5 py-2 rounded-xl border text-[12px] transition-all cursor-pointer truncate ${
-                      active
-                        ? 'border-[var(--coral)] bg-[var(--coral-soft)] text-[var(--text-primary)] font-semibold'
-                        : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
-                    }`}
-                  >
-                    {cat.emoji && <span className="text-[14px] leading-none shrink-0">{cat.emoji}</span>}
-                    <span className="truncate">{cat.name}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <button
+              type="button"
+              onClick={() => onOpenCategoryManager(type)}
+              className="flex items-center gap-1 text-[11.5px] font-semibold text-[var(--coral)] hover:underline cursor-pointer"
+            >
+              <PencilLine className="w-3.5 h-3.5" />
+              Edit / Rename
+            </button>
           </div>
-        )}
+
+          <div className="grid grid-cols-3 gap-1.5">
+            {filteredCategories.map((cat) => {
+              const active = categoryId === cat.id;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() =>
+                    setCategoryId((prev) => (type === 'transfer' && prev === cat.id ? '' : cat.id))
+                  }
+                  className={`flex items-center justify-center gap-1 px-1.5 py-2 rounded-xl border text-[12px] transition-all cursor-pointer truncate ${
+                    active
+                      ? 'border-[var(--coral)] bg-[var(--coral-soft)] text-[var(--text-primary)] font-semibold'
+                      : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]'
+                  }`}
+                >
+                  {cat.emoji && <span className="text-[14px] leading-none shrink-0">{cat.emoji}</span>}
+                  <span className="truncate">{cat.name}</span>
+                </button>
+              );
+            })}
+
+            {/* Inline + Custom button */}
+            <button
+              type="button"
+              onClick={() => setQuickCatOpen((o) => !o)}
+              className="flex items-center justify-center gap-1 px-1.5 py-2 rounded-xl border border-dashed border-[var(--coral)]/60 text-[12px] font-medium text-[var(--coral)] hover:bg-[var(--coral-soft)] transition-all cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5 shrink-0" />
+              <span>Custom</span>
+            </button>
+          </div>
+
+          {/* Inline quick-add category input */}
+          {quickCatOpen && (
+            <div className="mt-2 flex items-center gap-1.5 p-2 rounded-xl bg-[var(--bg-subtle)] border border-[var(--border)] animate-fade-in">
+              <input
+                type="text"
+                placeholder="😀"
+                aria-label="Custom category emoji"
+                value={quickCatEmoji}
+                onChange={(e) => setQuickCatEmoji(e.target.value)}
+                className="w-10 h-9 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-center text-[15px] outline-none"
+              />
+              <input
+                type="text"
+                placeholder={`New ${type} category name...`}
+                value={quickCatName}
+                onChange={(e) => setQuickCatName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    handleQuickAddCategory();
+                  }
+                }}
+                className="flex-1 min-w-0 h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] text-[13px] text-[var(--text-primary)] outline-none focus:border-[var(--coral)]"
+              />
+              <button
+                type="button"
+                onClick={handleQuickAddCategory}
+                className="h-9 px-3 rounded-lg bg-[var(--coral)] text-white text-[12.5px] font-semibold cursor-pointer shrink-0"
+              >
+                Add
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickCatOpen(false)}
+                aria-label="Close quick add"
+                className="h-9 w-8 flex items-center justify-center text-[var(--text-muted)] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Note */}
         <div>

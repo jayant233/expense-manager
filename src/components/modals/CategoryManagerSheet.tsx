@@ -1,43 +1,96 @@
-import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
+import type { Category, TransactionType } from '../../types/finance';
 import { useFinance } from '../../store/FinanceContext';
 import { CATEGORY_COLOR_SWATCHES, EMOJI_PRESETS } from '../../data/seedData';
 import { BottomSheet } from '../layout/BottomSheet';
 
 interface CategoryManagerSheetProps {
   open: boolean;
+  initialTab?: TransactionType;
   onClose: () => void;
   onSaved: (msg: string) => void;
 }
 
-export function CategoryManagerSheet({ open, onClose, onSaved }: CategoryManagerSheetProps) {
-  const { state, addCategory, deleteCategory } = useFinance();
-  const [tab, setTab] = useState<'expense' | 'income'>('expense');
+export function CategoryManagerSheet({
+  open,
+  initialTab = 'expense',
+  onClose,
+  onSaved,
+}: CategoryManagerSheetProps) {
+  const { state, addCategory, updateCategory, deleteCategory } = useFinance();
+  const [tab, setTab] = useState<TransactionType>(initialTab);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [emoji, setEmoji] = useState('🍜');
   const [color, setColor] = useState(CATEGORY_COLOR_SWATCHES[0]);
 
+  useEffect(() => {
+    if (!open) return;
+    setTab(initialTab);
+    setEditingId(null);
+    setName('');
+    setEmoji(initialTab === 'income' ? '💵' : initialTab === 'transfer' ? '🔁' : '🍜');
+    setColor(initialTab === 'transfer' ? '#2F80ED' : CATEGORY_COLOR_SWATCHES[0]);
+  }, [open, initialTab]);
+
   const list = state.categories.filter((c) => c.type === tab);
 
-  const handleAdd = (e: React.FormEvent) => {
+  const startEdit = (cat: Category) => {
+    setEditingId(cat.id);
+    setName(cat.name);
+    setEmoji(cat.emoji);
+    setColor(cat.color);
+  };
+
+  const cancelEdit = () => {
+    setEditingId(null);
+    setName('');
+    setEmoji(tab === 'income' ? '💵' : tab === 'transfer' ? '🔁' : '🍜');
+    setColor(tab === 'transfer' ? '#2F80ED' : CATEGORY_COLOR_SWATCHES[0]);
+  };
+
+  const switchTab = (next: TransactionType) => {
+    setTab(next);
+    setEditingId(null);
+    setName('');
+    setEmoji(next === 'income' ? '💵' : next === 'transfer' ? '🔁' : '🍜');
+    setColor(next === 'transfer' ? '#2F80ED' : CATEGORY_COLOR_SWATCHES[0]);
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = name.trim();
     if (!trimmed) return;
-    addCategory({ name: trimmed, emoji, type: tab, color });
-    setName('');
-    onSaved(`Added "${trimmed}" category`);
+
+    if (editingId) {
+      updateCategory(editingId, { name: trimmed, emoji: emoji.trim(), color });
+      onSaved(`Updated "${trimmed}"`);
+      cancelEdit();
+    } else {
+      addCategory({ name: trimmed, emoji: emoji.trim(), type: tab, color });
+      setName('');
+      onSaved(`Added "${trimmed}" category`);
+    }
   };
 
   return (
-    <BottomSheet open={open} onClose={onClose} title="Manage Categories" maxHeightClass="max-h-[90dvh]">
+    <BottomSheet
+      open={open}
+      onClose={onClose}
+      title="Manage Categories"
+      maxHeightClass="max-h-[90dvh]"
+      zIndexClass="z-[60]"
+    >
       <div className="p-4 space-y-4">
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[var(--bg-subtle)]">
-          {(['expense', 'income'] as const).map((t) => (
+        {/* 3 Segmented Tabs: Expense | Income | Transfer */}
+        <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[var(--bg-subtle)]">
+          {(['expense', 'income', 'transfer'] as const).map((t) => (
             <button
               key={t}
               type="button"
-              onClick={() => setTab(t)}
-              className={`py-2 rounded-lg text-[13.5px] font-semibold capitalize cursor-pointer ${
+              onClick={() => switchTab(t)}
+              className={`py-2 rounded-lg text-[13px] font-semibold capitalize transition-all cursor-pointer ${
                 tab === t
                   ? 'bg-[var(--surface)] text-[var(--coral)] shadow-sm'
                   : 'text-[var(--text-secondary)]'
@@ -48,34 +101,57 @@ export function CategoryManagerSheet({ open, onClose, onSaved }: CategoryManager
           ))}
         </div>
 
-        {/* Add Form */}
-        <form onSubmit={handleAdd} className="p-3.5 rounded-xl border border-[var(--border)] space-y-3 bg-[var(--bg-subtle)]/50">
-          <div className="flex gap-2">
-            <span
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-lg shrink-0"
-              style={{ backgroundColor: color }}
-            >
-              {emoji || '•'}
+        {/* Add / Edit Category Form */}
+        <form
+          onSubmit={handleSubmit}
+          className="p-3.5 rounded-xl border border-[var(--border)] space-y-3 bg-[var(--bg-subtle)]/50"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-[var(--text-secondary)]">
+              {editingId ? 'Edit / Rename Category' : `Add New ${tab} Category`}
             </span>
+            {editingId && (
+              <button
+                type="button"
+                onClick={cancelEdit}
+                className="flex items-center gap-1 text-[12px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+                Cancel
+              </button>
+            )}
+          </div>
+
+          <div className="flex gap-2">
             <input
               type="text"
-              placeholder={`New ${tab} category...`}
+              aria-label="Category emoji"
+              placeholder="😀"
+              value={emoji}
+              onChange={(e) => setEmoji(e.target.value)}
+              className="w-11 h-10 rounded-xl text-center text-lg border border-[var(--border)] shrink-0 outline-none text-white"
+              style={{ backgroundColor: color }}
+            />
+            <input
+              type="text"
+              placeholder={`Category name (${tab})...`}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="flex-1 min-w-0 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[14px] outline-none"
+              className="flex-1 min-w-0 px-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] text-[14px] text-[var(--text-primary)] outline-none focus:border-[var(--coral)]"
             />
             <button
               type="submit"
-              className="px-3.5 rounded-xl bg-[var(--coral)] text-white flex items-center justify-center cursor-pointer"
-              aria-label="Add category"
+              className="px-3.5 rounded-xl bg-[var(--coral)] text-white flex items-center justify-center gap-1 text-[13px] font-semibold cursor-pointer shrink-0"
+              aria-label={editingId ? 'Save category changes' : 'Add category'}
             >
-              <Plus className="w-4.5 h-4.5" />
+              {editingId ? <Check className="w-4 h-4" /> : <Plus className="w-4.5 h-4.5" />}
+              {editingId && <span>Save</span>}
             </button>
           </div>
 
-          {/* Emoji Picker */}
+          {/* Emoji Preset Picker */}
           <div className="flex flex-wrap gap-1.5">
-            {EMOJI_PRESETS.slice(0, 15).map((em) => (
+            {EMOJI_PRESETS.slice(0, 18).map((em) => (
               <button
                 key={em}
                 type="button"
@@ -87,6 +163,17 @@ export function CategoryManagerSheet({ open, onClose, onSaved }: CategoryManager
                 {em}
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setEmoji('')}
+              className={`px-2 h-8 rounded-lg text-[11px] font-medium flex items-center justify-center cursor-pointer ${
+                emoji === ''
+                  ? 'bg-[var(--coral-soft)] ring-1 ring-[var(--coral)] text-[var(--coral)]'
+                  : 'bg-[var(--surface)] text-[var(--text-secondary)]'
+              }`}
+            >
+              None
+            </button>
           </div>
 
           {/* Color Picker */}
@@ -108,28 +195,47 @@ export function CategoryManagerSheet({ open, onClose, onSaved }: CategoryManager
 
         {/* Existing List */}
         <div className="divide-y divide-[var(--border)] rounded-xl border border-[var(--border)] overflow-hidden">
-          {list.map((cat) => (
-            <div key={cat.id} className="flex items-center justify-between px-3.5 py-2.5">
-              <div className="flex items-center gap-2.5">
-                <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                {cat.emoji && <span className="text-[16px] leading-none">{cat.emoji}</span>}
-                <span className="text-[14px] text-[var(--text-primary)]">{cat.name}</span>
+          {list.map((cat) => {
+            const isEditing = editingId === cat.id;
+            return (
+              <div
+                key={cat.id}
+                className={`flex items-center justify-between px-3.5 py-2.5 transition-colors ${
+                  isEditing ? 'bg-[var(--coral-soft)]' : 'bg-[var(--surface)]'
+                }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                  {cat.emoji && <span className="text-[16px] leading-none shrink-0">{cat.emoji}</span>}
+                  <span className="text-[14px] text-[var(--text-primary)] truncate">{cat.name}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => startEdit(cat)}
+                    aria-label={`Edit ${cat.name}`}
+                    className="p-1.5 rounded-lg text-[var(--text-secondary)] hover:text-[var(--blue)] hover:bg-[var(--bg-subtle)] cursor-pointer"
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  {list.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (editingId === cat.id) cancelEdit();
+                        deleteCategory(cat.id);
+                        onSaved(`Removed "${cat.name}"`);
+                      }}
+                      aria-label={`Delete ${cat.name}`}
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--expense)] hover:bg-[var(--coral-soft)] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
               </div>
-              {list.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    deleteCategory(cat.id);
-                    onSaved(`Removed "${cat.name}"`);
-                  }}
-                  aria-label={`Delete ${cat.name}`}
-                  className="p-1.5 text-[var(--text-muted)] hover:text-[var(--expense)] cursor-pointer"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              )}
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </BottomSheet>

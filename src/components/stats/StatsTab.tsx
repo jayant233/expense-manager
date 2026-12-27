@@ -47,7 +47,7 @@ export function StatsTab({
   const [period, setPeriod] = useState<StatsPeriod>('monthly');
   const [metric, setMetric] = useState<'income' | 'expense'>('expense');
   const [menuOpen, setMenuOpen] = useState(false);
-  const [weekAnchor, setWeekAnchor] = useState<Date>(() => new Date(year, monthIndex, 24));
+  const [weekAnchor, setWeekAnchor] = useState<Date>(() => new Date());
   const [customStart, setCustomStart] = useState(() => `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`);
   const [customEnd, setCustomEnd] = useState(() => {
     const last = new Date(year, monthIndex + 1, 0).getDate();

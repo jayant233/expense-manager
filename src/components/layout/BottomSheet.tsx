@@ -7,6 +7,7 @@ interface BottomSheetProps {
   title?: string;
   headerRight?: ReactNode;
   maxHeightClass?: string;
+  zIndexClass?: string;
   children: ReactNode;
 }
 
@@ -16,6 +17,7 @@ export function BottomSheet({
   title,
   headerRight,
   maxHeightClass = 'max-h-[90dvh]',
+  zIndexClass = 'z-50',
   children,
 }: BottomSheetProps) {
   useEffect(() => {
@@ -31,7 +33,7 @@ export function BottomSheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-end justify-center bg-[var(--sheet-backdrop)] backdrop-blur-[1.5px] animate-fade-in"
+      className={`fixed inset-0 ${zIndexClass} flex items-end sm:items-end justify-center bg-[var(--sheet-backdrop)] backdrop-blur-[1.5px] animate-fade-in`}
       onClick={onClose}
     >
       <div

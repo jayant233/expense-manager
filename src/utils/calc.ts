@@ -1,5 +1,5 @@
-import type { Account, Category, FilterState, Transaction } from '../types/finance';
-import { formatDayMonthDot, getWeekBounds, parseLocalDate, toLocalDateString } from './format';
+import type { Account, AccountGroup, AccountKind, Category, FilterState, Transaction } from '../types/finance';
+import { formatShortMonth, pad2, parseLocalDate, toLocalDateString } from './format';
 
 export interface SummaryTotals {
   income: number;
@@ -29,9 +29,11 @@ export interface CalendarCell {
 }
 
 export interface WeekSlice {
+  weekNumber: number;
   startDate: string;
   endDate: string;
-  label: string;
+  label: string; // e.g., "Week 4 (22–28 Dec)"
+  dateRangeLabel: string; // e.g., "22–28 Dec"
   income: number;
   expenses: number;
   total: number;
@@ -44,6 +46,7 @@ export interface MonthSlice {
   income: number;
   expenses: number;
   total: number;
+  txCount: number;
   weeks: WeekSlice[];
 }
 
@@ -58,33 +61,40 @@ export interface CategorySlice {
   transactions: Transaction[];
 }
 
-export interface AccountBalanceRow {
+export interface AccountOverviewItem {
   account: Account;
-  balance: number; // signed (+ asset, - liability)
-  balancePayable: number; // Card payable
-  outstandingBalance: number; // Card outstanding
+  kind: AccountKind;
+  availableBalance: number;
+  netTxTotal: number; // sum of all tx effects (excluding initialBalance)
+  addedThisMonth: number;
+  spentThisMonth: number;
+  transferInThisMonth: number;
+  transferOutThisMonth: number;
   txCount: number;
 }
 
-export interface AccountsSummary {
-  assets: number;
-  liabilities: number;
-  total: number;
-  groups: {
-    Cash: AccountBalanceRow[];
-    Accounts: AccountBalanceRow[];
-    Card: AccountBalanceRow[];
-  };
-  groupTotals: {
-    Cash: number;
-    Accounts: number;
-    CardPayable: number;
-    CardOutstanding: number;
-  };
+export interface AccountOverview {
+  totalAvailableBalance: number;
+  totalAddedThisMonth: number;
+  totalSpentThisMonth: number;
+  items: AccountOverviewItem[];
+}
+
+export function getAccountKind(group: AccountGroup): AccountKind {
+  if (group === 'Cash') return 'cash';
+  if (group === 'Wallet') return 'wallet';
+  return 'bank';
+}
+
+export function getAccountKindLabel(group: AccountGroup): string {
+  if (group === 'Cash') return 'Cash';
+  if (group === 'Wallet') return 'Wallet';
+  if (group === 'Card') return 'Card';
+  return 'Bank';
 }
 
 export function getMonthTransactions(txs: Transaction[], year: number, monthIndex: number): Transaction[] {
-  const prefix = `${year}-${String(monthIndex + 1).padStart(2, '0')}-`;
+  const prefix = `${year}-${pad2(monthIndex + 1)}-`;
   return txs.filter((tx) => tx.date.startsWith(prefix));
 }
 
@@ -232,48 +242,56 @@ export function buildCalendarGrid(
   return cells;
 }
 
+// Clean, intuitive within-month weeks: Week 1 (1–7), Week 2 (8–14), Week 3 (15–21), Week 4 (22–28), Week 5 (29–end)
 export function buildMonthlyBreakdown(year: number, txs: Transaction[], todayStr: string): MonthSlice[] {
-  const todayDate = parseLocalDate(todayStr);
-  const todayWeek = getWeekBounds(todayDate);
-  const todayWeekStartStr = toLocalDateString(todayWeek.start);
-
   const months: MonthSlice[] = [];
   for (let m = 11; m >= 0; m--) {
     const monthTxs = getMonthTransactions(txs, year, m);
     const { income, expenses, total } = computeSummary(monthTxs);
+    const lastDay = new Date(year, m + 1, 0).getDate();
+    const shortMonth = formatShortMonth(m);
+    const mm = pad2(m + 1);
 
-    // Build Sun–Sat week slices covering all days of month m
-    const first = new Date(year, m, 1);
-    const last = new Date(year, m + 1, 0);
-    const cursor = getWeekBounds(first).start;
-    const weeks: WeekSlice[] = [];
+    const ranges: [number, number][] = [
+      [1, 7],
+      [8, 14],
+      [15, 21],
+      [22, 28],
+    ];
+    if (lastDay >= 29) ranges.push([29, lastDay]);
 
-    while (cursor <= last) {
-      const wStart = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate());
-      const wEnd = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate() + 6);
-      const startDate = toLocalDateString(wStart);
-      const endDate = toLocalDateString(wEnd);
-
-      // Only include transactions inside THIS month if it's Dec/boundary, matching Image 3
-      const weekTxs = monthTxs.filter((tx) => tx.date >= startDate && tx.date <= endDate);
+    const weeks: WeekSlice[] = ranges.map(([startDay, endDay], idx) => {
+      const weekNumber = idx + 1;
+      const startDate = `${year}-${mm}-${pad2(startDay)}`;
+      const endDate = `${year}-${mm}-${pad2(endDay)}`;
+      const dateRangeLabel = startDay === endDay ? `${startDay} ${shortMonth}` : `${startDay}–${endDay} ${shortMonth}`;
+      const weekTxs = monthTxs
+        .filter((tx) => tx.date >= startDate && tx.date <= endDate)
+        .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
       const ws = computeSummary(weekTxs);
 
-      weeks.push({
+      return {
+        weekNumber,
         startDate,
         endDate,
-        label: `${formatDayMonthDot(wStart)} ~ ${formatDayMonthDot(wEnd)}`,
+        label: `Week ${weekNumber} (${dateRangeLabel})`,
+        dateRangeLabel,
         income: ws.income,
         expenses: ws.expenses,
         total: ws.total,
-        isCurrentWeek: startDate === todayWeekStartStr,
+        isCurrentWeek: todayStr >= startDate && todayStr <= endDate,
         transactions: weekTxs,
-      });
+      };
+    });
 
-      cursor.setDate(cursor.getDate() + 7);
-    }
-
-    weeks.reverse(); // Latest week at top matching Image 3
-    months.push({ monthIndex: m, income, expenses, total, weeks });
+    months.push({
+      monthIndex: m,
+      income,
+      expenses,
+      total,
+      txCount: monthTxs.length,
+      weeks,
+    });
   }
   return months;
 }
@@ -313,60 +331,79 @@ export function computeCategoryBreakdown(
     .sort((a, b) => b.amount - a.amount);
 }
 
-export function computeAccountBalances(accounts: Account[], txs: Transaction[]): AccountsSummary {
-  const balances = new Map<string, number>();
-  const counts = new Map<string, number>();
+export function computeAccountOverview(
+  accounts: Account[],
+  allTxs: Transaction[],
+  year: number,
+  monthIndex: number
+): AccountOverview {
+  const monthPrefix = `${year}-${pad2(monthIndex + 1)}-`;
+
+  const netTxMap = new Map<string, number>();
+  const addedMap = new Map<string, number>();
+  const spentMap = new Map<string, number>();
+  const trInMap = new Map<string, number>();
+  const trOutMap = new Map<string, number>();
+  const countMap = new Map<string, number>();
 
   for (const acc of accounts) {
-    balances.set(acc.id, acc.initialBalance || 0);
-    counts.set(acc.id, 0);
+    netTxMap.set(acc.id, 0);
+    addedMap.set(acc.id, 0);
+    spentMap.set(acc.id, 0);
+    trInMap.set(acc.id, 0);
+    trOutMap.set(acc.id, 0);
+    countMap.set(acc.id, 0);
   }
 
-  for (const tx of txs) {
-    counts.set(tx.accountId, (counts.get(tx.accountId) ?? 0) + 1);
+  for (const tx of allTxs) {
+    const isThisMonth = tx.date.startsWith(monthPrefix);
+    countMap.set(tx.accountId, (countMap.get(tx.accountId) ?? 0) + 1);
+
     if (tx.type === 'income') {
-      balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) + tx.amount);
+      netTxMap.set(tx.accountId, (netTxMap.get(tx.accountId) ?? 0) + tx.amount);
+      if (isThisMonth) {
+        addedMap.set(tx.accountId, (addedMap.get(tx.accountId) ?? 0) + tx.amount);
+      }
     } else if (tx.type === 'expense') {
-      balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) - tx.amount);
+      netTxMap.set(tx.accountId, (netTxMap.get(tx.accountId) ?? 0) - tx.amount);
+      if (isThisMonth) {
+        spentMap.set(tx.accountId, (spentMap.get(tx.accountId) ?? 0) + tx.amount);
+      }
     } else if (tx.type === 'transfer') {
-      balances.set(tx.accountId, (balances.get(tx.accountId) ?? 0) - tx.amount);
+      netTxMap.set(tx.accountId, (netTxMap.get(tx.accountId) ?? 0) - tx.amount);
+      if (isThisMonth) {
+        trOutMap.set(tx.accountId, (trOutMap.get(tx.accountId) ?? 0) + tx.amount);
+      }
       if (tx.toAccountId) {
-        balances.set(tx.toAccountId, (balances.get(tx.toAccountId) ?? 0) + tx.amount);
-        counts.set(tx.toAccountId, (counts.get(tx.toAccountId) ?? 0) + 1);
+        netTxMap.set(tx.toAccountId, (netTxMap.get(tx.toAccountId) ?? 0) + tx.amount);
+        countMap.set(tx.toAccountId, (countMap.get(tx.toAccountId) ?? 0) + 1);
+        if (isThisMonth) {
+          trInMap.set(tx.toAccountId, (trInMap.get(tx.toAccountId) ?? 0) + tx.amount);
+        }
       }
     }
   }
 
-  const groups: AccountsSummary['groups'] = { Cash: [], Accounts: [], Card: [] };
-  let assets = 0;
-  let liabilities = 0;
-
-  for (const acc of accounts) {
-    const bal = balances.get(acc.id) ?? 0;
-    if (bal > 0) assets += bal;
-    else if (bal < 0) liabilities += Math.abs(bal);
-
-    const row: AccountBalanceRow = {
+  const items: AccountOverviewItem[] = accounts.map((acc) => {
+    const netTxTotal = netTxMap.get(acc.id) ?? 0;
+    return {
       account: acc,
-      balance: bal,
-      balancePayable: acc.group === 'Card' && bal < 0 ? Math.abs(bal) : 0,
-      outstandingBalance: acc.group === 'Card' && bal < 0 ? Math.abs(bal) : 0,
-      txCount: counts.get(acc.id) ?? 0,
+      kind: getAccountKind(acc.group),
+      availableBalance: (acc.initialBalance || 0) + netTxTotal,
+      netTxTotal,
+      addedThisMonth: addedMap.get(acc.id) ?? 0,
+      spentThisMonth: spentMap.get(acc.id) ?? 0,
+      transferInThisMonth: trInMap.get(acc.id) ?? 0,
+      transferOutThisMonth: trOutMap.get(acc.id) ?? 0,
+      txCount: countMap.get(acc.id) ?? 0,
     };
-    groups[acc.group].push(row);
-  }
+  });
 
   return {
-    assets,
-    liabilities,
-    total: assets - liabilities,
-    groups,
-    groupTotals: {
-      Cash: groups.Cash.reduce((s, r) => s + r.balance, 0),
-      Accounts: groups.Accounts.reduce((s, r) => s + r.balance, 0),
-      CardPayable: groups.Card.reduce((s, r) => s + r.balancePayable, 0),
-      CardOutstanding: groups.Card.reduce((s, r) => s + r.outstandingBalance, 0),
-    },
+    totalAvailableBalance: items.reduce((s, it) => s + it.availableBalance, 0),
+    totalAddedThisMonth: items.reduce((s, it) => s + it.addedThisMonth, 0),
+    totalSpentThisMonth: items.reduce((s, it) => s + it.spentThisMonth, 0),
+    items,
   };
 }
 

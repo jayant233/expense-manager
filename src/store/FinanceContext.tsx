@@ -8,7 +8,12 @@ import type {
   NoteItem,
   Transaction,
 } from '../types/finance';
-import { DEFAULT_ACCOUNTS, DEFAULT_CATEGORIES, INITIAL_STATE } from '../data/seedData';
+import {
+  DEFAULT_ACCOUNTS,
+  DEFAULT_CATEGORIES,
+  DEFAULT_TRANSFER_CATEGORIES,
+  INITIAL_STATE,
+} from '../data/seedData';
 import { uid } from '../utils/format';
 
 const STORAGE_KEY = 'expense-manager:state:v1';
@@ -37,6 +42,11 @@ interface FinanceContextValue {
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
 
+function ensureTransferCategories(categories: Category[]): Category[] {
+  const hasTransfer = categories.some((c) => c.type === 'transfer');
+  return hasTransfer ? categories : [...categories, ...DEFAULT_TRANSFER_CATEGORIES];
+}
+
 function loadState(): FinanceState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -45,14 +55,17 @@ function loadState(): FinanceState {
     if (!Array.isArray(parsed.transactions) || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.categories)) {
       return INITIAL_STATE;
     }
+    const baseCategories = parsed.categories.length ? parsed.categories : DEFAULT_CATEGORIES;
     return {
+      // Preserve every existing transaction, account, category, note, and budget from phone storage
       transactions: parsed.transactions,
       accounts: parsed.accounts.length ? parsed.accounts : DEFAULT_ACCOUNTS,
-      categories: parsed.categories.length ? parsed.categories : DEFAULT_CATEGORIES,
+      categories: ensureTransferCategories(baseCategories),
       notes: Array.isArray(parsed.notes) ? parsed.notes : [],
       budgets: parsed.budgets ?? { monthlyLimit: null, categoryLimits: {} },
       settings: {
-        currencySymbol: parsed.settings?.currencySymbol ?? '₹',
+        // Lock currency strictly to Indian Rupees (₹)
+        currencySymbol: '₹',
         darkMode: Boolean(parsed.settings?.darkMode),
         startOfWeek: parsed.settings?.startOfWeek ?? 0,
       },
@@ -176,11 +189,18 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setState((prev) => ({ ...prev, settings: { ...prev.settings, ...patch } }));
+    setState((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch, currencySymbol: '₹' },
+    }));
   }, []);
 
   const importBackup = useCallback((data: FinanceState) => {
-    setState(data);
+    setState({
+      ...data,
+      categories: ensureTransferCategories(data.categories.length ? data.categories : DEFAULT_CATEGORIES),
+      settings: { ...data.settings, currencySymbol: '₹' },
+    });
   }, []);
 
   const resetToSampleData = useCallback(() => {
@@ -188,15 +208,15 @@ export function FinanceProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const clearAllData = useCallback(() => {
-    setState({
+    setState((prev) => ({
       transactions: [],
       accounts: DEFAULT_ACCOUNTS,
       categories: DEFAULT_CATEGORIES,
       notes: [],
       budgets: { monthlyLimit: null, categoryLimits: {} },
-      settings: state.settings,
-    });
-  }, [state.settings]);
+      settings: { ...prev.settings, currencySymbol: '₹' },
+    }));
+  }, []);
 
   return (
     <FinanceContext.Provider

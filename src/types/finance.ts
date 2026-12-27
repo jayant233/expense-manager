@@ -1,6 +1,7 @@
 export type TransactionType = 'income' | 'expense' | 'transfer';
 
-export type AccountGroup = 'Cash' | 'Accounts' | 'Card';
+export type AccountGroup = 'Bank' | 'Cash' | 'Wallet' | 'Accounts' | 'Card';
+export type AccountKind = 'bank' | 'cash' | 'wallet';
 
 export interface Account {
   id: string;
@@ -14,7 +15,7 @@ export interface Category {
   id: string;
   name: string;
   emoji: string;
-  type: 'income' | 'expense';
+  type: 'income' | 'expense' | 'transfer';
   color: string;
 }
 

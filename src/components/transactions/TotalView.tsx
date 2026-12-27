@@ -129,19 +129,21 @@ export function TotalView({
             <span className="text-[var(--text-primary)] font-medium tabular-nums">{stats.comparedPct}%</span>
           </div>
           <div className="flex items-center justify-between text-[14.5px]">
-            <span className="text-[var(--text-secondary)]">Expenses (Cash, Accounts)</span>
+            <span className="text-[var(--text-secondary)]">Expenses (Bank, Cash, Wallet)</span>
             <span className="text-[var(--text-primary)] font-medium tabular-nums">
               {formatCurrency(stats.cashAccountsExpenses, currencySymbol)}
             </span>
           </div>
+          {stats.cardExpenses > 0 && (
+            <div className="flex items-center justify-between text-[14.5px]">
+              <span className="text-[var(--text-secondary)]">Expenses (Card)</span>
+              <span className="text-[var(--text-primary)] font-medium tabular-nums">
+                {formatCurrency(stats.cardExpenses, currencySymbol)}
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between text-[14.5px]">
-            <span className="text-[var(--text-secondary)]">Expenses (Card)</span>
-            <span className="text-[var(--text-primary)] font-medium tabular-nums">
-              {formatCurrency(stats.cardExpenses, currencySymbol)}
-            </span>
-          </div>
-          <div className="flex items-center justify-between text-[14.5px]">
-            <span className="text-[var(--text-secondary)]">Transfer (Cash, Accounts→ )</span>
+            <span className="text-[var(--text-secondary)]">Transfers</span>
             <span className="text-[var(--text-primary)] font-medium tabular-nums">
               {formatCurrency(stats.transfersTotal, currencySymbol)}
             </span>

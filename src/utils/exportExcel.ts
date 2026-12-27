@@ -1,6 +1,6 @@
 import * as XLSX from 'xlsx';
 import type { Account, Category, FinanceState, Transaction } from '../types/finance';
-import { computeAccountBalances, computeCategoryBreakdown } from './calc';
+import { computeAccountOverview, computeCategoryBreakdown, getAccountKindLabel } from './calc';
 import { formatMonthYear } from './format';
 
 export function exportMonthToExcel(
@@ -17,17 +17,20 @@ export function exportMonthToExcel(
   // Sheet 1: Transactions
   const txRows = [...monthTxs]
     .sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time))
-    .map((tx) => ({
-      Date: tx.date,
-      Time: tx.time,
-      Type: tx.type.charAt(0).toUpperCase() + tx.type.slice(1),
-      Category: tx.type === 'transfer' ? 'Transfer' : (catMap.get(tx.categoryId ?? '')?.name ?? 'Other'),
-      Account: accMap.get(tx.accountId)?.name ?? '',
-      'To Account': tx.toAccountId ? (accMap.get(tx.toAccountId)?.name ?? '') : '',
-      Amount: tx.amount,
-      Note: tx.note,
-      Starred: tx.starred ? 'Yes' : 'No',
-    }));
+    .map((tx) => {
+      const catName = catMap.get(tx.categoryId ?? '')?.name;
+      return {
+        Date: tx.date,
+        Time: tx.time,
+        Type: tx.type.charAt(0).toUpperCase() + tx.type.slice(1),
+        Category: tx.type === 'transfer' ? (catName ? `Transfer (${catName})` : 'Transfer') : (catName ?? 'Other'),
+        Account: accMap.get(tx.accountId)?.name ?? '',
+        'To Account': tx.toAccountId ? (accMap.get(tx.toAccountId)?.name ?? '') : '',
+        Amount: tx.amount,
+        Note: tx.note,
+        Starred: tx.starred ? 'Yes' : 'No',
+      };
+    });
 
   // Sheet 2: Category Summary
   const expSummary = computeCategoryBreakdown(monthTxs, 'expense', categories).map((s) => ({
@@ -44,16 +47,15 @@ export function exportMonthToExcel(
   }));
 
   // Sheet 3: Accounts
-  const accSummary = computeAccountBalances(accounts, allTxs);
-  const accRows = accounts.map((acc) => {
-    const row = accSummary.groups[acc.group].find((r) => r.account.id === acc.id);
-    return {
-      Group: acc.group,
-      Account: acc.name,
-      Balance: row?.balance ?? 0,
-      'Transactions Count': row?.txCount ?? 0,
-    };
-  });
+  const accOverview = computeAccountOverview(accounts, allTxs, year, monthIndex);
+  const accRows = accOverview.items.map((item) => ({
+    Type: getAccountKindLabel(item.account.group),
+    Account: item.account.name,
+    'Available Balance (INR)': item.availableBalance,
+    'Added This Month': item.addedThisMonth,
+    'Spent This Month': item.spentThisMonth,
+    'Transactions Count': item.txCount,
+  }));
 
   const wb = XLSX.utils.book_new();
   const wsTx = XLSX.utils.json_to_sheet(txRows.length ? txRows : [{ Date: '', Type: 'No transactions this month' }]);
@@ -61,11 +63,11 @@ export function exportMonthToExcel(
   const wsAcc = XLSX.utils.json_to_sheet(accRows);
 
   wsTx['!cols'] = [
-    { wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 16 },
-    { wch: 14 }, { wch: 14 }, { wch: 12 }, { wch: 24 }, { wch: 8 },
+    { wch: 12 }, { wch: 8 }, { wch: 10 }, { wch: 22 },
+    { wch: 16 }, { wch: 16 }, { wch: 12 }, { wch: 24 }, { wch: 8 },
   ];
-  wsCat['!cols'] = [{ wch: 10 }, { wch: 16 }, { wch: 12 }, { wch: 10 }];
-  wsAcc['!cols'] = [{ wch: 12 }, { wch: 16 }, { wch: 14 }, { wch: 18 }];
+  wsCat['!cols'] = [{ wch: 10 }, { wch: 18 }, { wch: 12 }, { wch: 10 }];
+  wsAcc['!cols'] = [{ wch: 10 }, { wch: 18 }, { wch: 22 }, { wch: 18 }, { wch: 18 }, { wch: 18 }];
 
   XLSX.utils.book_append_sheet(wb, wsTx, 'Transactions');
   XLSX.utils.book_append_sheet(wb, wsCat, 'Category Summary');
@@ -79,7 +81,7 @@ export function exportMonthToExcel(
 export function exportJsonBackup(state: FinanceState): string {
   const payload = {
     app: 'Expense Manager',
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
     data: state,
   };
@@ -112,7 +114,11 @@ export function parseJsonBackup(text: string): FinanceState | null {
       categories: candidate.categories,
       notes: Array.isArray(candidate.notes) ? candidate.notes : [],
       budgets: candidate.budgets ?? { monthlyLimit: null, categoryLimits: {} },
-      settings: candidate.settings ?? { currencySymbol: '₹', darkMode: false, startOfWeek: 0 },
+      settings: {
+        currencySymbol: '₹',
+        darkMode: Boolean(candidate.settings?.darkMode),
+        startOfWeek: candidate.settings?.startOfWeek ?? 0,
+      },
     };
   } catch {
     return null;

@@ -16,7 +16,7 @@ import {
   hasActiveFilters,
   type WeekSlice,
 } from '../../utils/calc';
-import { formatMonthYear, formatNumber } from '../../utils/format';
+import { formatMonthYear, formatNumber, getTodayLocal } from '../../utils/format';
 import { DailyView } from './DailyView';
 import { CalendarView } from './CalendarView';
 import { MonthlyView } from './MonthlyView';
@@ -265,7 +265,7 @@ export function TransactionsTab({
           <MonthlyView
             year={year}
             transactions={filteredTxs}
-            referenceToday={selectedDate}
+            referenceToday={getTodayLocal()}
             currencySymbol={currency}
             onSelectWeek={(week) => setWeekSheet(week)}
           />

@@ -5,6 +5,7 @@ import {
   Download,
   FileSpreadsheet,
   FolderKanban,
+  IndianRupee,
   Moon,
   NotebookPen,
   RotateCcw,
@@ -29,8 +30,6 @@ interface MoreTabProps {
   onExportExcel: () => void;
   onToast: (msg: string, variant?: 'success' | 'info') => void;
 }
-
-const CURRENCIES = ['₹', '$', '€', '£'];
 
 export function MoreTab({
   onOpenCategories,
@@ -126,28 +125,15 @@ export function MoreTab({
             Preferences
           </div>
 
-          {/* Currency */}
+          {/* Fixed Currency: Indian Rupee only */}
           <div className="flex items-center justify-between px-4 py-3">
-            <span className="text-[14.5px] text-[var(--text-primary)]">Currency Symbol</span>
-            <div className="flex items-center gap-1.5">
-              {CURRENCIES.map((sym) => {
-                const active = state.settings.currencySymbol === sym;
-                return (
-                  <button
-                    key={sym}
-                    type="button"
-                    onClick={() => updateSettings({ currencySymbol: sym })}
-                    className={`w-8 h-8 rounded-lg text-[14px] font-semibold transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-[var(--coral)] text-white'
-                        : 'bg-[var(--bg-subtle)] text-[var(--text-primary)] hover:bg-[var(--border)]'
-                    }`}
-                  >
-                    {sym}
-                  </button>
-                );
-              })}
+            <div className="flex items-center gap-3">
+              <IndianRupee className="w-4.5 h-4.5 text-[var(--coral)]" />
+              <span className="text-[14.5px] text-[var(--text-primary)]">Currency</span>
             </div>
+            <span className="px-2.5 py-1 rounded-lg bg-[var(--bg-subtle)] text-[13px] font-semibold text-[var(--text-primary)]">
+              ₹ INR
+            </span>
           </div>
 
           {/* Dark Mode */}
